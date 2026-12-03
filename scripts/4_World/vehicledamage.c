@@ -30,7 +30,6 @@ modded class CarScript
     protected float m_WLMRepairTimer;
     protected bool m_WLMFlipEnabled;
     protected int m_WLMLastRepairLogMs;
-    protected int m_WLMLastCrewLogMs;
     protected ref WLM_NVD_DamageGuard m_WLMVehicleGuard;
     protected ref array<ref WLM_NVD_DamageGuard> m_WLMAttachmentGuards;
 
@@ -68,6 +67,49 @@ modded class CarScript
         }
     }
 
+    protected bool WLM_IsWheelEntity(EntityAI item)
+    {
+        if (!item)
+            return false;
+        for (int i = 0; i < WheelCount(); i++)
+        {
+            if (WheelGetEntity(i) == item)
+                return true;
+        }
+        return CarWheel.Cast(item) != null;
+    }
+
+    protected bool WLM_ShouldProtectAttachment(EntityAI item)
+    {
+        if (!item || item.GetHierarchyParent() != this)
+            return false;
+        WastelandSettings settings = WastelandSettings.Get();
+        if (settings.EnableNoVehicleDamage)
+            return true;
+        return settings.EnableIndestructibleTires && WLM_IsWheelEntity(item);
+    }
+
+    protected void WLM_SyncAttachmentProtection()
+    {
+        for (int i = m_WLMAttachmentGuards.Count() - 1; i >= 0; i--)
+        {
+            WLM_NVD_DamageGuard guard = m_WLMAttachmentGuards[i];
+            if (!guard.Target || !WLM_ShouldProtectAttachment(guard.Target))
+            {
+                guard.Release();
+                m_WLMAttachmentGuards.Remove(i);
+            }
+        }
+        if (!GetInventory())
+            return;
+        for (int index = 0; index < GetInventory().AttachmentCount(); index++)
+        {
+            EntityAI item = GetInventory().GetAttachmentFromIndex(index);
+            if (WLM_ShouldProtectAttachment(item))
+                WLM_ProtectAttachment(item);
+        }
+    }
+
     protected void WLM_UpdateProtection()
     {
         if (!m_WLMVehicleGuard)
@@ -75,10 +117,8 @@ modded class CarScript
         if (WastelandSettings.Get().EnableNoVehicleDamage)
             m_WLMVehicleGuard.Protect();
         else
-        {
             m_WLMVehicleGuard.Release();
-            WLM_ReleaseAttachments();
-        }
+        WLM_SyncAttachmentProtection();
     }
 
     protected void WLM_ProtectAttachment(EntityAI item)
@@ -114,7 +154,7 @@ modded class CarScript
     override void EEItemAttached(EntityAI item, string slot_name)
     {
         super.EEItemAttached(item, slot_name);
-        if (GetGame().IsServer() && WastelandSettings.Get().EnableNoVehicleDamage)
+        if (GetGame().IsServer() && WLM_ShouldProtectAttachment(item))
             WLM_ProtectAttachment(item);
     }
 
@@ -203,18 +243,26 @@ modded class CarScript
 
     void Maintenance_RefillFluids()
     {
-        if (GetFluidFraction(CarFluid.FUEL) < 0.98) Fill(CarFluid.FUEL, GetFluidCapacity(CarFluid.FUEL));
-        if (GetFluidFraction(CarFluid.COOLANT) < 0.98) Fill(CarFluid.COOLANT, GetFluidCapacity(CarFluid.COOLANT));
-        if (GetFluidFraction(CarFluid.OIL) < 0.98) Fill(CarFluid.OIL, GetFluidCapacity(CarFluid.OIL));
-        if (GetFluidFraction(CarFluid.BRAKE) < 0.98) Fill(CarFluid.BRAKE, GetFluidCapacity(CarFluid.BRAKE));
+        if (GetFluidCapacity(CarFluid.FUEL) > 0 && GetFluidFraction(CarFluid.FUEL) < 0.98)
+            Fill(CarFluid.FUEL, GetFluidCapacity(CarFluid.FUEL));
+        if (GetFluidCapacity(CarFluid.COOLANT) > 0 && GetFluidFraction(CarFluid.COOLANT) < 0.98)
+            Fill(CarFluid.COOLANT, GetFluidCapacity(CarFluid.COOLANT));
+        if (GetFluidCapacity(CarFluid.OIL) > 0 && GetFluidFraction(CarFluid.OIL) < 0.98)
+            Fill(CarFluid.OIL, GetFluidCapacity(CarFluid.OIL));
+        if (GetFluidCapacity(CarFluid.BRAKE) > 0 && GetFluidFraction(CarFluid.BRAKE) < 0.98)
+            Fill(CarFluid.BRAKE, GetFluidCapacity(CarFluid.BRAKE));
     }
 
     void Maintenance_RepairTires()
     {
         for (int i = 0; i < WheelCount(); i++)
         {
-            CarWheel wheel = CarWheel.Cast(WheelGetEntity(i));
-            if (wheel && wheel.GetHealth() < wheel.GetMaxHealth())
+            EntityAI wheel = WheelGetEntity(i);
+            if (!wheel)
+                continue;
+            if (WLM_ShouldProtectAttachment(wheel))
+                WLM_ProtectAttachment(wheel);
+            if (wheel.GetHealth() < wheel.GetMaxHealth())
                 wheel.SetHealth(wheel.GetMaxHealth());
         }
     }
@@ -222,22 +270,13 @@ modded class CarScript
     void Maintenance_RepairAttachments()
     {
         // Also clean up inventory transitions made by other mods.
-        for (int i = m_WLMAttachmentGuards.Count() - 1; i >= 0; i--)
-        {
-            WLM_NVD_DamageGuard guard = m_WLMAttachmentGuards[i];
-            if (!guard.Target || guard.Target.GetHierarchyParent() != this)
-            {
-                guard.Release();
-                m_WLMAttachmentGuards.Remove(i);
-            }
-        }
+        WLM_SyncAttachmentProtection();
+        if (!GetInventory())
+            return;
         for (int index = 0; index < GetInventory().AttachmentCount(); index++)
         {
             EntityAI item = GetInventory().GetAttachmentFromIndex(index);
             if (!item)
-                continue;
-            WLM_ProtectAttachment(item);
-            if (item == GetBattery() && !WastelandSettings.Get().EnableInfiniteBattery)
                 continue;
             if (item.GetHealth() < item.GetMaxHealth())
                 item.SetHealth(item.GetMaxHealth());
@@ -251,16 +290,29 @@ modded class CarScript
     }
 
     // Inherit contact caching, post-simulation, hit and killed handling.
-    // Stock computes crew damage before vehicle damage is gated.
-    override void DamageCrew(float dmg)
+    // DayZ 1.30+ evaluates crew crash damage natively before vehicle damage is gated.
+    override protected float GetCrewContactDamageCoef()
     {
-        if (!WastelandSettings.Get().EnablePlayerCollisionProtection)
-            super.DamageCrew(dmg);
-        else if (WastelandSettings.Get().DebugCollisionLogs && GetGame().GetTime() - m_WLMLastCrewLogMs >= 2000)
-        {
-            m_WLMLastCrewLogMs = GetGame().GetTime();
-            Print("[WastelandMod][CollisionDebug] Crew damage blocked: " + dmg);
-        }
+        if (WLM_ShouldBlockCrewCrashDamage())
+            return 0.0;
+
+        return super.GetCrewContactDamageCoef();
+    }
+
+    override protected float GetCrewDamageMassAssumption()
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+            return 0.0;
+
+        return super.GetCrewDamageMassAssumption();
+    }
+
+    override protected int ContactDamageKillCrew()
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+            return int.MAX;
+
+        return super.ContactDamageKillCrew();
     }
 
     override void SetActions()
