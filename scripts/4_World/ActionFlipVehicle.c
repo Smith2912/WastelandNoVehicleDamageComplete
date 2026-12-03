@@ -66,7 +66,7 @@ class ActionFlipVehicle : ActionInteractBase
     {
         if (!car || car.IsDamageDestroyed() || !car.WLM_IsFlipEnabled())
             return false;
-        if (!IsWithinVehicleReach(player, car) || car.IsAnyCrewPresent())
+        if (!IsWithinVehicleReach(player, car) || car.HasCrew())
             return false;
         if (GetVelocity(car).LengthSq() > 0.25 || dBodyGetAngularVelocity(car).LengthSq() > 0.25)
             return false;

@@ -4,15 +4,17 @@ Server-configurable vehicle protection, maintenance and recovery for DayZ. The a
 
 ## Behavior
 
-- Vehicle protection gates damage and maintains direct vehicle attachments. Native collision processing, battery updates, simulation, lights and death handling remain intact.
-- Collision protection is independent of vehicle protection. The player setting covers occupants and pedestrians; infected and animals each have their own setting. These guards suppress stock transport-hit damage, not unrelated hit/death notifications.
+- Compatible with DayZ `1.30.164423`+ native vehicle contact/crew damage processing across cars (`CarScript`), motorbikes (`MotorbikeScript`), and other `Transport` vehicles.
+- Vehicle protection gates damage on initialization (including parked/persisted vehicles) and maintains direct vehicle attachments. Native collision processing, battery updates, simulation, lights and death handling remain intact.
+- Collision protection is independent of vehicle protection. The player setting covers vehicle crew crash injuries/deaths, motorbike crash ejection (`FallOver`), and pedestrian impacts via the native DayZ `1.30+` contact hooks (plus legacy `DamageCrew`/`RegisterTransportHit` guards); infected and animals each have their own setting. These guards suppress transport-hit/crash damage, not unrelated hit/death notifications.
+- Motorbikes support vehicle/attachment/tire protection, infinite fuel/fluids (for configured fluid tanks), infinite battery when an electricity source is fitted, the engine water-damage toggle, and crash crew/ejection protection. Motorbikes keep vanilla `ActionPickUpMotorbike` recovery and deep-water exit behavior.
 - Infinite battery uses the native energy-addition path, including displayed quantity updates. Turning it off retains vanilla alternator charging and headlight drain.
-- Infinite fuel also replenishes coolant, oil and brake fluid.
-- The master vehicle protection setting includes tire maintenance. The separate tire option also works when master protection is off.
+- Infinite fuel also replenishes coolant, oil and brake fluid (when configured for the vehicle).
+- The master vehicle protection setting includes tire maintenance. The separate tire option also guards and maintains tires immediately on attachment and update even when master protection is off.
 - Cargo and attachments on cargo items are excluded. Protection owned by this mod is released when a part detaches; pre-existing invulnerability is preserved.
-- Water protection controls the stock engine drowning timer. When disabled, this mod temporarily lifts only its own damage gate around the stock drowning update.
+- Water protection controls the stock engine drowning timer on cars and motorbikes. When disabled, this mod temporarily lifts only its own damage gate around the stock drowning update.
 - Player drowning protection applies only to vehicle occupants. On-foot swimming remains vanilla.
-- Flip recovery uses native tipped-vehicle detection and actual vehicle bounds, not client-submitted cursor coordinates. It rejects ruined cars, invalid target relationships, occupied/moving vehicles and obstructed destinations. An intact car may be targeted through a ruined attached part. Flip availability is synchronized to clients.
+- Flip recovery uses native tipped-vehicle detection (`HasCrew()`) and actual vehicle bounds, not client-submitted cursor coordinates. It rejects ruined cars, invalid target relationships, occupied/moving vehicles and obstructed destinations. An intact car may be targeted through a ruined attached part. Flip availability is synchronized to clients.
 
 ## Settings
 
