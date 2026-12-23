@@ -371,18 +371,6 @@ modded class CarScript
         super.OnContactDamageBig(crewDmgBase);
     }
 
-    // Legacy fallback for custom or older vehicle scripts calling DamageCrew directly.
-    override void DamageCrew(float dmg)
-    {
-        if (WLM_ShouldBlockCrewCrashDamage())
-        {
-            WLM_LogCrewCrashBlocked("car-DamageCrew", dmg);
-            return;
-        }
-
-        super.DamageCrew(dmg);
-    }
-
     override void SetActions()
     {
         super.SetActions();
