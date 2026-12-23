@@ -2,6 +2,7 @@ modded class MotorbikeScript
 {
     protected float m_WLMMaintenanceTimer;
     protected float m_WLMRepairTimer;
+    protected const float WLM_MOTORBIKE_HIGH_SPEED_FALLOVER_MPS = 11.1;
     protected int m_WLMLastRepairLogMs;
     protected int m_WLMLastCrewLogMs;
     protected ref WLM_NVD_DamageGuard m_WLMVehicleGuard;
@@ -304,8 +305,17 @@ modded class MotorbikeScript
     {
         if (WLM_ShouldBlockCrewCrashDamage())
         {
-            WLM_LogCrewCrashBlocked("motorbike-mid", 0);
-            SynchCrashLightSound(true);
+            float preSpeed = m_VelocityPrevTick.Length();
+            WLM_LogCrewCrashBlocked("motorbike-mid", preSpeed);
+            if (preSpeed >= WLM_MOTORBIKE_HIGH_SPEED_FALLOVER_MPS)
+            {
+                FallOver();
+                SynchCrashHeavySound(true);
+            }
+            else
+            {
+                SynchCrashLightSound(true);
+            }
             return;
         }
 
@@ -316,7 +326,10 @@ modded class MotorbikeScript
     {
         if (WLM_ShouldBlockCrewCrashDamage())
         {
+            float preSpeed = m_VelocityPrevTick.Length();
             WLM_LogCrewCrashBlocked("motorbike-big", crewDmgBase);
+            if (preSpeed >= WLM_MOTORBIKE_HIGH_SPEED_FALLOVER_MPS)
+                FallOver();
             SynchCrashHeavySound(true);
             return;
         }
