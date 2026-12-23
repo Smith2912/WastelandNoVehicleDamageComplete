@@ -336,4 +336,12 @@ modded class MotorbikeScript
 
         super.OnContactDamageBig(crewDmgBase);
     }
+
+    override protected void DecayHealthTick()
+    {
+        // Passive decay uses AddHealth directly, which bypasses SetAllowDamage(false).
+        if (GetGame().IsServer() && WastelandSettings.Get().EnableNoVehicleDamage)
+            return;
+        super.DecayHealthTick();
+    }
 }
