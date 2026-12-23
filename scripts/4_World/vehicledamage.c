@@ -30,6 +30,7 @@ modded class CarScript
     protected float m_WLMRepairTimer;
     protected bool m_WLMFlipEnabled;
     protected int m_WLMLastRepairLogMs;
+    protected int m_WLMLastCrewLogMs;
     protected ref WLM_NVD_DamageGuard m_WLMVehicleGuard;
     protected ref array<ref WLM_NVD_DamageGuard> m_WLMAttachmentGuards;
 
@@ -291,6 +292,16 @@ modded class CarScript
 
     // Inherit contact caching, post-simulation, hit and killed handling.
     // DayZ 1.30+ evaluates crew crash damage natively before vehicle damage is gated.
+    protected bool WLM_ShouldBlockCrewCrashDamage()
+    {
+        return WLM_CrewCrashProtection.ShouldBlockCrewCrashDamage();
+    }
+
+    protected void WLM_LogCrewCrashBlocked(string source, float value)
+    {
+        WLM_CrewCrashProtection.LogCrewCrashBlocked(this, source, value, m_WLMLastCrewLogMs);
+    }
+
     override protected float GetCrewContactDamageCoef()
     {
         if (WLM_ShouldBlockCrewCrashDamage())
@@ -313,6 +324,51 @@ modded class CarScript
             return int.MAX;
 
         return super.ContactDamageKillCrew();
+    }
+
+    override protected int ContactDamageThresholdSmall()
+    {
+        int threshold = super.ContactDamageThresholdSmall();
+        if (WLM_ShouldBlockCrewCrashDamage() && threshold <= 0)
+            return int.MAX;
+
+        return threshold;
+    }
+
+    override protected bool HasMidDamageTier()
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+            return true;
+
+        return super.HasMidDamageTier();
+    }
+
+    override protected int ContactDamageThresholdMid()
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+            return int.MAX;
+
+        return super.ContactDamageThresholdMid();
+    }
+
+    override protected void OnContactDamageMid()
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+        {
+            WLM_LogCrewCrashBlocked("car-mid", 0);
+            SynchCrashHeavySound(true);
+            return;
+        }
+
+        super.OnContactDamageMid();
+    }
+
+    override protected void OnContactDamageBig(float crewDmgBase)
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+            WLM_LogCrewCrashBlocked("car-big", crewDmgBase);
+
+        super.OnContactDamageBig(crewDmgBase);
     }
 
     override void SetActions()

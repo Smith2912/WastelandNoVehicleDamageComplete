@@ -1,66 +1,23 @@
-modded class Transport
+// Transport is a native engine class and cannot be modded in Enforce Script.
+// Share the server-side crew crash guard and throttled debug logger here for
+// script vehicle bases (CarScript, MotorbikeScript) in 4_World.
+class WLM_CrewCrashProtection
 {
-    protected int m_WLMLastCrewLogMs;
-
-    protected bool WLM_ShouldBlockCrewCrashDamage()
+    static bool ShouldBlockCrewCrashDamage()
     {
         return GetGame() && GetGame().IsServer() && WastelandSettings.Get().EnablePlayerCollisionProtection;
     }
 
-    protected void WLM_LogCrewCrashBlocked(string source, float value)
+    static void LogCrewCrashBlocked(Transport vehicle, string source, float value, inout int lastLogMs)
     {
-        if (!GetGame() || !WastelandSettings.Get().DebugCollisionLogs)
+        if (!vehicle || !GetGame() || !WastelandSettings.Get().DebugCollisionLogs)
             return;
 
         int now = GetGame().GetTime();
-        if (now - m_WLMLastCrewLogMs >= 2000)
+        if (now - lastLogMs >= 2000)
         {
-            m_WLMLastCrewLogMs = now;
-            Print("[WastelandMod][CollisionDebug] Crew crash damage blocked (" + source + ") on " + GetType() + " value=" + value);
+            lastLogMs = now;
+            Print("[WastelandMod][CollisionDebug] Crew crash damage blocked (" + source + ") on " + vehicle.GetType() + " value=" + value);
         }
-    }
-
-    override protected float GetCrewContactDamageCoef()
-    {
-        if (WLM_ShouldBlockCrewCrashDamage())
-            return 0.0;
-
-        return super.GetCrewContactDamageCoef();
-    }
-
-    override protected float GetCrewDamageMassAssumption()
-    {
-        if (WLM_ShouldBlockCrewCrashDamage())
-            return 0.0;
-
-        return super.GetCrewDamageMassAssumption();
-    }
-
-    override protected int ContactDamageKillCrew()
-    {
-        if (WLM_ShouldBlockCrewCrashDamage())
-            return int.MAX;
-
-        return super.ContactDamageKillCrew();
-    }
-
-    override protected void OnContactDamageBig(float crewDmgBase)
-    {
-        if (WLM_ShouldBlockCrewCrashDamage())
-            WLM_LogCrewCrashBlocked("native", crewDmgBase);
-
-        super.OnContactDamageBig(crewDmgBase);
-    }
-
-    // Legacy fallback for custom or older vehicle scripts calling DamageCrew directly.
-    override void DamageCrew(float dmg)
-    {
-        if (WLM_ShouldBlockCrewCrashDamage())
-        {
-            WLM_LogCrewCrashBlocked("DamageCrew", dmg);
-            return;
-        }
-
-        super.DamageCrew(dmg);
     }
 }
