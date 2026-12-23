@@ -3,6 +3,7 @@ modded class MotorbikeScript
     protected float m_WLMMaintenanceTimer;
     protected float m_WLMRepairTimer;
     protected int m_WLMLastRepairLogMs;
+    protected int m_WLMLastCrewLogMs;
     protected ref WLM_NVD_DamageGuard m_WLMVehicleGuard;
     protected ref array<ref WLM_NVD_DamageGuard> m_WLMAttachmentGuards;
 
@@ -191,14 +192,18 @@ modded class MotorbikeScript
 
     void Maintenance_RefillFluids()
     {
-        if (GetFluidCapacity(MotorbikeFluid.FUEL) > 0 && GetFluidFraction(MotorbikeFluid.FUEL) < 0.98)
-            Fill(MotorbikeFluid.FUEL, GetFluidCapacity(MotorbikeFluid.FUEL));
-        if (GetFluidCapacity(MotorbikeFluid.COOLANT) > 0 && GetFluidFraction(MotorbikeFluid.COOLANT) < 0.98)
-            Fill(MotorbikeFluid.COOLANT, GetFluidCapacity(MotorbikeFluid.COOLANT));
-        if (GetFluidCapacity(MotorbikeFluid.OIL) > 0 && GetFluidFraction(MotorbikeFluid.OIL) < 0.98)
-            Fill(MotorbikeFluid.OIL, GetFluidCapacity(MotorbikeFluid.OIL));
-        if (GetFluidCapacity(MotorbikeFluid.BRAKE) > 0 && GetFluidFraction(MotorbikeFluid.BRAKE) < 0.98)
-            Fill(MotorbikeFluid.BRAKE, GetFluidCapacity(MotorbikeFluid.BRAKE));
+        float cap = GetFluidCapacityScript(ETransportFluid.FUEL);
+        if (cap > 0 && GetFluidFractionScript(ETransportFluid.FUEL) < 0.98)
+            FillScript(ETransportFluid.FUEL, cap);
+        cap = GetFluidCapacityScript(ETransportFluid.COOLANT);
+        if (cap > 0 && GetFluidFractionScript(ETransportFluid.COOLANT) < 0.98)
+            FillScript(ETransportFluid.COOLANT, cap);
+        cap = GetFluidCapacityScript(ETransportFluid.OIL);
+        if (cap > 0 && GetFluidFractionScript(ETransportFluid.OIL) < 0.98)
+            FillScript(ETransportFluid.OIL, cap);
+        cap = GetFluidCapacityScript(ETransportFluid.BRAKE);
+        if (cap > 0 && GetFluidFractionScript(ETransportFluid.BRAKE) < 0.98)
+            FillScript(ETransportFluid.BRAKE, cap);
     }
 
     void Maintenance_RepairTires()
@@ -236,6 +241,16 @@ modded class MotorbikeScript
         }
     }
 
+    protected bool WLM_ShouldBlockCrewCrashDamage()
+    {
+        return WLM_CrewCrashProtection.ShouldBlockCrewCrashDamage();
+    }
+
+    protected void WLM_LogCrewCrashBlocked(string source, float value)
+    {
+        WLM_CrewCrashProtection.LogCrewCrashBlocked(this, source, value, m_WLMLastCrewLogMs);
+    }
+
     override protected float GetCrewContactDamageCoef()
     {
         if (WLM_ShouldBlockCrewCrashDamage())
@@ -260,6 +275,31 @@ modded class MotorbikeScript
         return super.ContactDamageKillCrew();
     }
 
+    override protected int ContactDamageThresholdSmall()
+    {
+        int threshold = super.ContactDamageThresholdSmall();
+        if (WLM_ShouldBlockCrewCrashDamage() && threshold <= 0)
+            return int.MAX;
+
+        return threshold;
+    }
+
+    override protected bool HasMidDamageTier()
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+            return true;
+
+        return super.HasMidDamageTier();
+    }
+
+    override protected int ContactDamageThresholdMid()
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+            return int.MAX;
+
+        return super.ContactDamageThresholdMid();
+    }
+
     override protected void OnContactDamageMid()
     {
         if (WLM_ShouldBlockCrewCrashDamage())
@@ -282,5 +322,17 @@ modded class MotorbikeScript
         }
 
         super.OnContactDamageBig(crewDmgBase);
+    }
+
+    // Legacy fallback for custom or older vehicle scripts calling DamageCrew directly.
+    override void DamageCrew(float dmg)
+    {
+        if (WLM_ShouldBlockCrewCrashDamage())
+        {
+            WLM_LogCrewCrashBlocked("motorbike-DamageCrew", dmg);
+            return;
+        }
+
+        super.DamageCrew(dmg);
     }
 }
